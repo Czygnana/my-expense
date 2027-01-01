@@ -39,6 +39,8 @@ nav a[aria-current] svg{color:var(--accent)}
 .hero dl div::before{content:attr(data-op);position:absolute;left:2px;top:22px;color:var(--mute)}
 .hero dt{font-size:14px;color:var(--mute)}.hero dd{margin:0;font-weight:600;font-size:17px;overflow-wrap:anywhere}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+.earn{margin-top:16px;display:flex;align-items:center;gap:18px 32px;flex-wrap:wrap}.earn .who{display:flex;align-items:center;gap:14px;flex:1 1 210px}.earn p,.earn dt{font-size:14px;color:var(--mute)}
+.earn strong{display:block;font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.25}.earn dl{display:grid;grid-template-columns:repeat(5,auto);gap:10px 30px;margin:0;flex:3 1 480px}.earn dl div{position:relative}.earn dl div[data-op]::before{content:attr(data-op);position:absolute;left:-20px;top:21px;color:var(--mute)}.earn dd{margin:0;font-weight:600;font-size:17px}.earn .cut{border-left:1px solid var(--line);padding-left:30px}
 .kpis .card{display:flex;gap:14px;padding:18px}
 .kpis .card>div{min-width:0}
 .kpis p{font-size:14px;color:var(--mute)}
@@ -167,6 +169,7 @@ h1{font-size:27px}.tabs{gap:2px}.tabs a{padding:9px 9px;font-size:14px}.acts but
 .top{margin-bottom:16px}
 .card{padding:16px}.scroll{margin:0 -16px;padding:0 16px}
 .hero{padding:20px 18px 18px;border-radius:22px}.big{grid-template-columns:1fr;gap:16px}.big>div:first-child strong{font-size:48px}.today{padding:16px 18px;border-radius:20px}.today strong{font-size:36px}
+.earn dl{grid-template-columns:1fr 1fr;flex-basis:100%}.earn dl div[data-op]::before{display:none}.earn .cut{border:0;padding:0}
 .hero dl,.hero dl.n4,.hero dl.n5,.hero dl.n7{grid-template-columns:1fr 1fr;gap:10px 16px;margin-top:16px}.sum{gap:10px}.sum strong{font-size:20px}.ycats{grid-template-columns:1fr}.ychart{gap:3px}.ychart.many{gap:1px}.inl{flex:1 1 100%;justify-content:space-between}.hero dl div{padding-left:0}.hero dl div::before{display:none}
 .kpis{gap:10px}.grid{gap:12px;margin-top:12px}
 .bar small{display:block}

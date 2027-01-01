@@ -26,6 +26,7 @@
     for (const k of Object.keys(mine)) out[k] = Array.isArray(mine[k]) ? null : one(base[k], mine[k], theirs[k]);
     for (const k of ['categories', 'incomes', 'expenses', 'shifts', 'withdrawals', 'recurring']) out[k] = mergeList(base[k], mine[k], theirs[k]);
     out.loans = mergeList(base.loans, mine.loans, theirs.loans, (b, m, t) => ({ ...m, payments: mergeList(b ? b.payments : [], m.payments, t.payments) }));
+    if (Array.isArray(mine.family) && Array.isArray(theirs.family)) out.family = mergeList(base.family || [], mine.family, theirs.family); else out.family = one(base.family, mine.family, theirs.family);
     out.card = { start: one(base.card.start, mine.card.start, theirs.card.start), pays: mergeList(base.card.pays, mine.card.pays, theirs.card.pays) };
     out.save = {}; for (const k of ['min', 'cat', 'start']) out.save[k] = one(base.save[k], mine.save[k], theirs.save[k]);
     // A category removed on one device but still used by the other comes back.

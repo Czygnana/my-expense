@@ -45,7 +45,7 @@
     // Wait while a window is open or something is being typed, so the screen does not change under the user.
     busy: () => dlg.open || !!(document.activeElement && view.contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox]),select')),
     set(next) {
-      localStorage.setItem(Store.KEY, JSON.stringify(next)); S = next;
+      localStorage.setItem(Store.KEY, JSON.stringify(next)); S = next; setTimeout(autopay);
       // An Undo from before would act on replaced data.
       clearTimeout(toastTimer); $('toast').className = ''; $('toast').textContent = '';
       render();
@@ -94,7 +94,40 @@
     <select id="month" aria-label="Month" style="width:auto">${(() => { const o = []; for (let m = S.startMonth; m <= lastMonth(); m = C.addMonths(m, 1)) o.push([m, mName(m)]); return options(o, month); })()}</select>
     <button class="ico" data-act="month" data-n="1" aria-label="Next month"${month >= lastMonth() ? ' disabled' : ''}>›</button></div>`;
   const add = '<button class="pri addtop" data-act="addany">Add</button>';
+  // ---------- salary every month ----------
+  const payOptions = sel => options([['31', 'Last day of every month'], ...Array.from({ length: 30 }, (_, i) => [String(i + 1), `Day ${i + 1} of every month`]), ['0', 'No fixed day']], sel);
+  const payText = () => S.payday.day === 31 ? 'the last day of every month' : `day ${S.payday.day} of every month`;
+  function setPayday(day) { S.payday = day ? { day, from: nowMonth() > S.startMonth ? nowMonth() : S.startMonth } : null; }
+  // Adds the salary once its day has come. The id is made from the month, so two devices never add it twice.
+  function autopay() {
+    if (!S || S.demo || S.sample || !S.ready || !S.payday) return;
+    const d = C.duePays(S, today()); if (d.from === S.payday.from) return;
+    for (const date of d.dates) { const id = 'sal' + date.slice(0, 7).replace('-', ''); if (!S.incomes.some(x => x.id === id)) S.incomes.push({ id, date, type: 'salary', note: '', amount: S.salary, auto: true }); }
+    S.payday = { ...S.payday, from: d.from }; commit();
+  }
+  // When connected, hear from the other devices first.
+  const autopaySoon = () => cloud.link() ? cloud.sync().then(autopay) : autopay();
+  function paydayForm() {
+    openForm('payday', 'Monthly salary', '', `${amountField(S.salary || '', 'Salary (₹)')}<label>Salary day<select name="day">${payOptions(String(S.payday ? S.payday.day : 31))}</select></label>
+      <p class="mute w">The app adds this salary to your balance on that day, every month. You can still change or delete any month’s salary.</p>${acts()}`);
+  }
+
   const sampleNote = () => S.sample ? `<div class="info"><span>You are looking at sample data.</span><button data-act="erase">Clear it and use my own</button></div>` : '';
+
+  // ---------- family ----------
+  const KIN = ['Mother', 'Father', 'Wife', 'Husband', 'Brother', 'Sister', 'Son', 'Daughter', 'Grandmother', 'Grandfather', 'Other'];
+  let fam = [];   // the list being chosen, before it is saved
+  const whoName = id => id === 'me' ? 'Me' : ((S.family || []).find(p => p.id === id) || { name: 'Whole family' }).name;
+  const famRows = () => fam.map((p, i) => `<div class="li"><input data-fam="${i}" maxlength="40" aria-label="Name of family member ${i + 1}" value="${esc(p.name)}"><button type="button" class="link bad" data-act="famdrop" data-n="${i}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`).join('');
+  const famCount = () => fam.length ? `You and ${fam.length} more: ${fam.length + 1} people` : 'Nobody added yet';
+  const famBlock = () => `<div class="w fam"><p class="mute">Select each person. For two brothers, select Brother twice. You can change the names.</p>
+      <div class="row">${KIN.map(k => `<button type="button" data-act="famadd" data-k="${k}">+ ${k}</button>`).join('')}</div><div id="famlist">${famRows()}</div><p id="famcount" role="status">${famCount()}</p></div>`;
+  function famDraw() { $('famlist').innerHTML = famRows(); $('famcount').textContent = famCount(); }
+  const famTake = () => fam.map(p => ({ id: p.id, name: p.name.trim() || 'Family member' }));
+  function familyForm() {
+    fam = (S.family || []).map(p => ({ ...p }));
+    openForm('family', 'Who is in your family?', '', famBlock() + acts());
+  }
 
   // ---------- pages ----------
   function welcome() {
@@ -102,9 +135,10 @@
       <p class="mute">Add your salary when you get it, and expenses as you spend. Whatever is left carries into next month.</p>
       <form id="start" class="card form" novalidate autocomplete="off">
         <label>Monthly salary (₹)<input name="salary" type="number" inputmode="decimal" min="0" step="0.01" required></label>
-        <label>This month’s salary received on<input name="got" type="date" min="${nowMonth()}-01" max="${today()}"></label>
+        <label>Salary day<select name="day">${payOptions('31')}</select></label>
         <label class="w">Money in hand before this month (₹)<input name="opening" type="number" inputmode="decimal" step="0.01" value="0"></label>
-        <p class="mute w">Leave the salary date empty if you have not received it yet.</p>
+        <p class="mute w">You choose the salary day only once. The app adds your salary on that day every month.</p>
+        <h2 class="w" style="margin-top:8px">Who is in your family? (optional)</h2>${famBlock()}
         <p class="err w" role="alert"></p>
         <div class="w row"><button class="pri">Start</button><button type="button" class="link" data-act="sample">Try with sample data</button></div>
       </form>
@@ -116,8 +150,12 @@
   // Things that need an answer: salary not entered yet, and an old or missing backup.
   function reminders() {
     const out = [], ago = n => C.addDays(today(), -n);
-    if (S.salary > 0 && today() >= firstDay() && !S.incomes.some(x => x.type === 'salary' && x.date > ago(25))) out.push(`<div class="info"><span>Have you received your salary? It counts from the day you get it.</span><button data-act="addsalary">Enter salary</button></div>`);
+    const pay = C.nextPay(S, today()), added = S.incomes.filter(x => x.auto).sort((p, q) => p.date < q.date ? 1 : -1)[0];
+    if (added) out.push(`<div class="info"><span>Your salary of ${inr(added.amount, 1)} was added for ${dName(added.date)}. Is that correct?</span><span class="row"><button data-act="payok">Yes</button><button data-act="editincome" data-id="${added.id}">Change</button><button class="link" data-act="paynot" data-id="${added.id}">Not received</button></span></div>`);
+    else if (pay && pay <= C.addDays(today(), 7) && S.salary > 0) out.push(`<div class="info"><span>Your salary of ${inr(S.salary)} will be added on ${dName(pay)}.</span><button data-act="payday">Change</button></div>`);
+    else if (!S.payday && S.salary > 0 && today() >= firstDay() && !S.incomes.some(x => x.type === 'salary' && x.date > ago(25))) out.push(`<div class="info"><span>Do you get your salary on the same day every month? Choose the day once, and the app adds it every month.</span><span class="row"><button data-act="payday">Choose salary day</button><button class="link" data-act="addsalary">Enter salary once</button></span></div>`);
     if (!S.demo && cloud.link() && CLOUDBAD.includes(cloud.state().code)) out.push(`<div class="info"><span>${esc(cloud.state().text)}</span><button data-act="${cloud.state().code === 'choose' ? 'ghpick' : 'ghopen'}">${cloud.state().code === 'choose' ? 'Choose data' : 'Open Settings'}</button></div>`);
+    if (S.family === null && !S.sample && !S.demo) out.push('<div class="info"><span>How many people are in your family? Add them to see what you spend for each person.</span><span class="row"><button data-act="family">Choose family</button><button class="link" data-act="famskip">Skip</button></span></div>');
     const entries = S.expenses.length + S.incomes.length + S.shifts.length;
     if (!S.sample && !S.demo && !(cloud.link() && cloud.link().at) && entries >= 3 && !(S.lastBackup > ago(30)) && !(S.backupLater > ago(7))) out.push(`<div class="info"><span>${S.lastBackup ? `Your last backup was on ${dName(S.lastBackup)}.` : 'You have no backup yet.'} Your data is only in this browser.</span><span class="row"><button data-act="backup">Download backup</button><button class="link" data-act="later">Later</button></span></div>`);
     return out.join('');
@@ -226,11 +264,11 @@
   function expenseRows() {
     const q = filter.q.trim().toLowerCase();
     const list = S.expenses.filter(e => C.monthOf(e.date) === month && (!filter.cat || e.cat === filter.cat) && (!filter.day || e.date === filter.day)
-      && (!q || (e.note + ' ' + cat(e.cat).name + ' ' + e.pay).toLowerCase().includes(q))).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+      && (!q || (e.note + ' ' + cat(e.cat).name + ' ' + e.pay + (e.who ? ' ' + whoName(e.who) : '')).toLowerCase().includes(q))).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     if (!list.length) return `<p class="mute">${q || filter.cat || filter.day ? 'No expenses match. Clear the filters to see all.' : 'No expenses in this month yet.'}</p>`;
     return `<p class="num" style="margin-bottom:8px">${list.length} ${list.length === 1 ? 'expense' : 'expenses'}, total <b>${inr(C.sum(list.map(e => e.amount)), 1)}</b>${(v => v ? `, including ${inr(v, 1)} saved` : '')(C.sum(list.filter(e => e.cat === S.save.cat).map(e => e.amount)))}</p>
       <div class="scroll"><table class="log"><thead><tr><th>Date</th><th>Category</th><th>Details</th><th>Paid by</th><th class="r">Amount</th><th></th></tr></thead><tbody>
-      ${list.map(e => `<tr><td class="date">${dName(e.date)}</td><td class="cat"><span class="who">${Icons.tile(cat(e.cat).icon)}${esc(cat(e.cat).name)}</span></td><td class="note">${e.refund ? '<span class="tag">Refund</span> ' : ''}${esc(e.note)}</td><td class="pay">${esc(e.pay)}</td><td class="r num amt">${inr(e.amount, 1)}</td>
+      ${list.map(e => `<tr><td class="date">${dName(e.date)}</td><td class="cat"><span class="who">${Icons.tile(cat(e.cat).icon)}${esc(cat(e.cat).name)}</span></td><td class="note">${e.refund ? '<span class="tag">Refund</span> ' : ''}${e.who ? `<span class="tag">${esc(whoName(e.who))}</span> ` : ''}${esc(e.note)}</td><td class="pay">${esc(e.pay)}</td><td class="r num amt">${inr(e.amount, 1)}</td>
         <td class="r act"><button class="link" data-act="edit" data-id="${e.id}" aria-label="Edit ${esc(e.note || cat(e.cat).name)}, ${dName(e.date)}">Edit</button><button class="link bad" data-act="del" data-id="${e.id}" aria-label="Delete ${esc(e.note || cat(e.cat).name)}, ${dName(e.date)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`;
   }
   const expensesTab = () => `<section class="card"><div class="row" style="margin-bottom:16px">
@@ -336,6 +374,7 @@
         <section class="card s7"><h2>${long ? `${unit === 'month' ? 'Month by month' : 'Year by year'}` : `Spent each ${unit}`}</h2>${long ? `<p class="keys">${series.map(x => `<span><i class="sw k-${x[0]}"></i>${x[2]}</span>`).join('')}</p>` : ''}<div class="ychart${n > 18 ? ' many' : ''}" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${chart}</div></section>
         <section class="card s5"><h2>Where income came from</h2>${t.income ? [['Salary', t.salary, 'violet'], ['Part-time', t.part, 'orange'], ['Other income', t.other, 'blue']].map(([a, v, c]) => `<div class="inc k-${c}"><p class="h"><span>${a}</span><span class="num">${inr(v)} <span class="mute">${Math.round(v / t.income * 100)}%</span></span></p><span class="t"><span class="f" style="width:${v / t.income * 100}%"></span></span></div>`).join('') : '<p class="mute">No income in these dates.</p>'}</section>
         <section class="card s12"><h2>Biggest expenses</h2><div class="ycats">${y.cats.map(c => `<div class="bar ${Icons.colour(c.icon)}">${Icons.tile(c.icon)}<span class="b"><span class="h"><span>${esc(c.name)}</span><span class="num">${inr(c.spent)} <span class="mute">${pct(c.spent, t.spent)}%</span></span></span><span class="t"><span class="f" style="width:${cmax > 0 ? Math.max(0, c.spent) / cmax * 100 : 0}%"></span></span></span></div>`).join('') || '<p class="mute">No expenses in these dates.</p>'}</div></section>
+        ${S.family && S.family.length && y.people.length ? `<section class="card s12"><h2>Spent for each person</h2><div class="ycats">${y.people.map(p => `<div class="inc k-blue"><p class="h"><span>${esc(p.name)}</span><span class="num">${inr(p.spent)} <span class="mute">${pct(p.spent, t.spent)}%</span></span></p><span class="t"><span class="f" style="width:${y.people[0].spent > 0 ? Math.max(0, p.spent) / y.people[0].spent * 100 : 0}%"></span></span></div>`).join('')}</div></section>` : ''}
         <section class="card s12"><div class="li"><h2>Details by ${unit}</h2><span class="row noprint"><button data-act="repcsv">Download for Excel</button><button data-act="print">Print or save PDF</button></span></div>
           ${rows.length ? `<div class="scroll"><table class="num"><thead><tr><th>${unit[0].toUpperCase() + unit.slice(1)}</th><th class="r">Salary</th><th class="r">Part-time</th><th class="r">Other</th><th class="r">Total income</th><th class="r">Spent</th><th class="r">Saved</th>${moved ? '<th class="r">Dues and loans</th>' : ''}<th class="r">Balance</th></tr></thead><tbody>
           ${rows.map(r => `<tr><td style="white-space:nowrap">${rowName(r, y.unit)}</td>${[...cols, 'balance'].map(k => `<td class="r${r[k] < 0 ? ' bad' : ''}">${inr(r[k])}</td>`).join('')}</tr>`).join('')}
@@ -379,6 +418,8 @@
       <section class="card" style="margin-bottom:16px"><h2>Appearance</h2><label style="max-width:320px">Colours<select id="look">${options([['auto', 'Same as my device'], ['light', 'Light'], ['dark', 'Dark']], Theme.choice())}</select></label></section>
       <section class="card"><h2>Starting point</h2><form id="begin" class="form" novalidate autocomplete="off"><label>First month<input name="month" type="month" value="${S.startMonth}" placeholder="2027-01"></label>
         <label>Money in hand before it (₹)<input name="opening" type="number" inputmode="decimal" step="0.01" value="${S.opening}"></label><label>Credit card due at that time (₹)<input name="card" type="number" inputmode="decimal" min="0" step="0.01" value="${S.card.start}"></label><p class="err w" role="alert"></p><div class="w"><button>Save</button></div></form></section>
+      <section class="card" style="margin-top:16px"><h2>Monthly salary</h2><p>${S.payday && S.salary > 0 ? `${inr(S.salary)} is added on ${payText()}. Next: ${dName(C.nextPay(S, today()))}.` : 'No fixed salary day. You add your salary yourself.'}</p><button data-act="payday" style="margin-top:14px">${S.payday ? 'Change salary' : 'Choose salary day'}</button></section>
+      <section class="card" style="margin-top:16px"><h2>Family</h2><p>${S.family && S.family.length ? `You and ${S.family.map(p => esc(p.name)).join(', ')}: ${S.family.length + 1} people.` : 'Nobody added yet.'}</p><button data-act="family" style="margin-top:14px">${S.family && S.family.length ? 'Change family' : 'Choose family'}</button></section>
       <section class="card" style="margin-top:16px"><h2>Backup</h2><p>${!S.demo && cloud.link() ? 'Your data is saved in this browser and in your GitHub project. You can still download your own copy.' : 'Your data is saved only in this browser on this device. If the browser data is cleared, it is lost, so download a backup every month.'} ${S.lastBackup ? `Last backup: ${dName(S.lastBackup)}.` : 'You have no backup yet.'}</p>
         <div class="row" style="margin-top:14px"><button data-act="backup">Download backup</button><button data-act="restore">Restore from backup</button><input id="file" type="file" accept=".json,application/json" hidden></div></section>
       ${S.demo ? '' : cloudCard() + demoCard()}
@@ -485,6 +526,7 @@
       <label>Date<input name="date" type="date" min="${firstDay()}" value="${def.date}"></label>
       ${catField(def.cat)}
       <label>Paid by<select name="pay">${options(pays.map(p => [p, p]), def.pay)}</select></label>
+      ${S.family && S.family.length ? `<label class="w">Spent for<select name="who">${options([['', 'Whole family'], ['me', 'Me'], ...S.family.map(p => [p.id, p.name])], def.who || '')}</select></label>` : ''}
       ${noteField(def.note)}
       <label class="w chk"><input name="refund" type="checkbox"${def.refund ? ' checked' : ''}>This is a refund (money came back to me)</label>
       ${acts(e || title ? '' : '<button name="more" value="1">Save and add another</button>')}`);
@@ -492,7 +534,7 @@
   function incomeForm(x, preset) {
     const v = x || { date: startDate(), type: 'other', amount: '', note: '', ...preset };
     openForm('income', x ? 'Edit income' : 'Add income', x && x.id, `<label>Type<select name="type">${options([['salary', 'Salary'], ['other', 'Other income']], v.type)}</select></label>
-      ${amountField(v.amount)}${dateField(v.date, 'Received on')}${noteField(v.note, 'Details, such as bonus or gift (optional)')}<p class="mute w">For daily wages, add a work day instead.</p>${acts()}`);
+      ${amountField(v.amount)}<label>Received on<input name="date" type="date" min="${firstDay()}" max="${today()}" value="${v.date}"></label>${noteField(v.note, 'Details, such as bonus or gift (optional)')}<p class="mute w">For daily wages, add a work day instead.</p>${acts()}`);
   }
   function takeForm(x) {
     const v = x || { date: startDate(), amount: '', note: '' };
@@ -545,7 +587,7 @@
     view.innerHTML = ''; S = next; month = nowMonth(); filter = { q: '', cat: '', day: '' };
     rep = { kind: 'month', at: today(), from: '', to: '' };
     if (location.hash.slice(1) && location.hash !== '#dashboard') location.hash = 'dashboard'; else route();
-    if (!isDemo) cloud.schedule(300);
+    if (!isDemo) autopaySoon();
   }
   function secret() {
     if (!Lock.ready()) return;
@@ -588,11 +630,10 @@
       const salary = money(f.salary.value), opening = money(f.opening.value || '0');
       if (salary == null || salary < 0) return fail('Enter your monthly salary.', f.salary);
       if (opening == null) return fail('Enter an amount, or 0.', f.opening);
-      const got = f.got.value;
-      if (got && (C.monthOf(got) !== nowMonth() || got > today())) return fail('Choose a day in this month, up to today. Leave it empty if you have not received it.', f.got);
       cloud.forgetBase(); S = Store.blank(nowMonth()); S.ready = true; S.opening = opening; S.salary = salary;
-      if (got && salary > 0) S.incomes.push({ id: Store.uid(), date: got, type: 'salary', note: '', amount: salary });
-      page = 'dashboard'; month = nowMonth(); commit();
+      S.family = famTake(); fam = [];
+      if (salary > 0) setPayday(+f.day.value);
+      page = 'dashboard'; month = nowMonth(); commit(S.payday ? `Your salary will be added on ${payText()}` : ''); autopay();
     },
     exp(f, fail, btn) {
       const amount = money(f.amount.value), date = f.date.value, refund = f.refund.checked;
@@ -602,7 +643,7 @@
       if (!date) return fail('Choose a date.', f.date);
       if (C.monthOf(date) < S.startMonth) return fail(`Choose a date from ${mName(S.startMonth)} onwards. You can change the first month in Settings.`, f.date);
       if (date > C.addMonths(nowMonth(), 12) + '-31') return fail('This date is too far ahead.', f.date);
-      const c = takeCat(f), v = { date, cat: c.id, note: f.note.value.trim(), pay: f.pay.value, amount: refund ? -amount : amount, refund: refund || undefined };
+      const c = takeCat(f), v = { date, cat: c.id, note: f.note.value.trim(), pay: f.pay.value, amount: refund ? -amount : amount, refund: refund || undefined, ...(f.who ? { who: f.who.value || undefined } : {}) };
       put(S.expenses, f, v);
       month = C.monthOf(date);
       if (btn && btn.name === 'more') { f.amount.value = ''; f.note.value = ''; f.refund.checked = false; fail(`Saved ${inr(amount, 1)}${c.note}. Add the next one.`, f.amount); f.querySelector('.err').style.color = 'var(--accent)'; commit(); }
@@ -623,11 +664,25 @@
       const amount = money(f.amount.value), type = f.type.value;
       if (!(amount > 0)) return fail('Enter an amount above 0.', f.amount);
       const date = goodDate(f.date, fail); if (!date) return;
-      put(S.incomes, f, { date, type, note: f.note.value.trim(), amount });
+      put(S.incomes, f, { date, type, note: f.note.value.trim(), amount, auto: undefined });
       // The newest salary becomes the amount suggested next time.
       const pays = S.incomes.filter(x => x.type === 'salary'); if (type === 'salary' && pays.every(x => x.date <= date)) S.salary = amount;
       month = C.monthOf(date); dlg.close(); 
       const n = pays.filter(inMonth).length; commit(type !== 'salary' ? 'Income saved' : n > 1 ? `Salary saved. ${mName(month)} now has ${n} salary entries. Delete one if it is a repeat.` : 'Salary saved');
+    },
+    payday(f, fail) {
+      const amount = money(f.amount.value), day = +f.day.value;
+      if (!(amount > 0)) return fail('Enter an amount above 0.', f.amount);
+      S.salary = amount; if (!day || !S.payday || S.payday.day !== day) setPayday(day);
+      dlg.close(); commit(S.payday ? `Salary will be added on ${payText()}` : 'Saved. Add your salary yourself when you get it.'); autopay();
+    },
+    family() {
+      const old = S.family, next = famTake(), keep = new Set(next.map(p => p.id)), moved = S.expenses.filter(e => e.who && e.who !== 'me' && !keep.has(e.who)).map(e => [e.id, e.who]);
+      const ids = new Set(moved.map(x => x[0]));
+      S.family = next; for (const e of S.expenses) if (ids.has(e.id)) delete e.who;
+      fam = []; dlg.close();
+      if (!moved.length) return commit('Family saved');
+      commit(`Family saved. ${moved.length} ${moved.length === 1 ? 'expense now counts' : 'expenses now count'} for the whole family.`, () => { S.family = old; for (const [id, who] of moved) { const e = S.expenses.find(x => x.id === id); if (e) e.who = who; } commit(); });
     },
     take(f, fail) {
       const amount = money(f.amount.value), old = S.withdrawals.find(x => x.id === f.dataset.id);
@@ -745,6 +800,18 @@
       dlg.showModal();
     },
     refund: () => expenseForm(null, { refund: true }, 'Add refund'),
+    payday: () => paydayForm(),
+    payok() { for (const x of S.incomes) delete x.auto; commit('Thank you'); },
+    paynot(b) { const i = S.incomes.findIndex(x => x.id === b.dataset.id), x = S.incomes[i]; S.incomes.splice(i, 1); commit('Removed. Add it as income when you receive it.', () => { S.incomes.push(x); commit(); }); },
+    family: () => familyForm(),
+    famskip() { S.family = []; commit('You can add your family later in Settings'); },
+    famadd(b) {
+      if (fam.length >= 30) return;
+      const k = b.dataset.k === 'Other' ? 'Family member' : b.dataset.k; let name = k, n = 1;
+      while (fam.some(p => p.name.trim() === name)) name = `${k} ${++n}`;
+      fam.push({ id: Store.uid(), name }); famDraw();
+    },
+    famdrop(b) { fam.splice(+b.dataset.n, 1); famDraw(); },
     addincome: () => incomeForm(),
     addsalary: () => incomeForm(null, { type: 'salary', amount: S.salary || '' }),
     editincome: b => incomeForm(S.incomes.find(x => x.id === b.dataset.id)),
@@ -822,7 +889,7 @@
     csv() {
       const cell = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
       const list = S.expenses.filter(e => C.monthOf(e.date) === month).sort((a, b) => a.date < b.date ? -1 : 1);
-      download(`expenses-${month}.csv`, '\ufeff' + [['Date', 'Category', 'Details', 'Paid by', 'Amount'].join(',')].concat(list.map(e => [e.date, cell(cat(e.cat).name), cell(e.note), cell(e.pay), e.amount].join(','))).join('\r\n'), 'text/csv');
+      download(`expenses-${month}.csv`, '\ufeff' + [['Date', 'Category', 'Details', 'Paid by', 'Spent for', 'Amount'].join(',')].concat(list.map(e => [e.date, cell(cat(e.cat).name), cell(e.note), cell(e.pay), cell(whoName(e.who)), e.amount].join(','))).join('\r\n'), 'text/csv');
     },
     repmove(b) { const g = repRange(); rep.at = +b.dataset.n < 0 ? C.addDays(g.from, -1) : C.addDays(g.to, 1); render(); },
     replast(b) { rep.to = today(); rep.from = C.addDays(rep.to, 1 - b.dataset.n); if (rep.from < S.startMonth + '-01') rep.from = S.startMonth + '-01'; render(); },
@@ -862,6 +929,11 @@
   document.addEventListener('mousedown', e => { if (e.target.closest('.combo ul')) e.preventDefault(); });
   document.addEventListener('click', e => { const li = e.target.closest('.combo li'); if (li) combo.choose(li.closest('.combo').querySelector('[data-combo]'), li); });
   document.addEventListener('input', e => { if (isCombo(e)) combo.typed(e.target); });
+  document.addEventListener('input', e => {
+    if (e.target.dataset.fam) fam[+e.target.dataset.fam].name = e.target.value;
+    // An old error message goes away once the form is being corrected.
+    const p = e.target.form && e.target.form.querySelector('.err'); if (p) p.textContent = '';
+  });
   document.addEventListener('input', e => { if (e.target.id === 'q') { filter.q = e.target.value; $('rows').innerHTML = expenseRows(); } });
   document.addEventListener('change', async e => {
     const t = e.target;
@@ -912,7 +984,7 @@
   // ---------- start ----------
   async function load() {
     if (Lock.startsAsDemo()) { S = Store.Storage.loadDemo(); return route(); }
-    try { S = await Store.Storage.load() || Store.blank(nowMonth()); route(); cloud.schedule(300); }
+    try { S = await Store.Storage.load() || Store.blank(nowMonth()); route(); autopaySoon(); }
     catch (e) {
       // Never overwrite data we could not read. Offer it as a download first.
       view.innerHTML = '<div class="welcome"><h1>Your saved data could not be read</h1><p>Download a copy first, then start again. Nothing has been deleted.</p><div class="row" style="margin-top:18px"><button class="pri" id="raw">Download copy</button><button id="fresh">Start again</button></div></div>';
@@ -932,7 +1004,7 @@
   let looked = Date.now();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { if (S && !S.demo && cloud.link() && cloud.pending()) cloud.sync(); }
-    else if (Date.now() - looked > 20000) { looked = Date.now(); cloud.schedule(300); }
+    else if (Date.now() - looked > 20000) { looked = Date.now(); if (!dlg.open) autopaySoon(); }
   });
 
   // Press and hold the name for 2 seconds.

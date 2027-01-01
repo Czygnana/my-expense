@@ -164,6 +164,28 @@
     return { unit, list };
   }
 
+  // The next salary date still waited for. It may be a few days in the past. Each month's salary is matched
+  // by a salary entry within two weeks of it, so being paid on 1 Feb still counts for 31 Jan.
+  function nextPay(s, today) {
+    if (!s.payday) return null;
+    for (let m = s.payday.from, n = 0; n < 1200; m = addMonths(m, 1), n++) {
+      const due = dueDate(m, s.payday.day);
+      if (due >= addDays(today, -25) && !s.incomes.some(x => x.type === 'salary' && x.date >= addDays(due, -14) && x.date <= addDays(due, 14))) return due;
+    }
+    return null;
+  }
+
+  // Salary days that have arrived and have no salary entry near them, and the month to continue from.
+  function duePays(s, today) {
+    const dates = []; if (!s.payday || !(s.salary > 0)) return { dates, from: s.payday && s.payday.from };
+    let m = s.payday.from;
+    for (; dueDate(m, s.payday.day) <= today; m = addMonths(m, 1)) {
+      const due = dueDate(m, s.payday.day);
+      if (!s.incomes.some(x => x.type === 'salary' && x.date >= addDays(due, -14) && x.date <= addDays(due, 14))) dates.push(due);
+    }
+    return { dates, from: m };
+  }
+
   function report(s, from, to, today) {
     const a = later(from, firstDay(s)), b = sooner(to, monthEnd(monthOf(today)));
     if (a > b) return null;
@@ -177,6 +199,9 @@
     });
     const live = rows.filter(r => !r.empty), byCat = {};
     for (const e of s.expenses) if (e.date >= a && e.date <= b) byCat[e.cat] = r2((byCat[e.cat] || 0) + e.amount);
+    // Spending for each family member. '' is the whole family, 'me' is the owner.
+    const byWho = {};
+    for (const e of s.expenses) if (e.date >= a && e.date <= b && e.cat !== s.save.cat) byWho[e.who || ''] = r2((byWho[e.who || ''] || 0) + e.amount);
     const until = sooner(b, today), now = a <= today && to >= today;
 
     // Daily average for short reports. Monthly average for long ones, from finished months when there are any.
@@ -193,6 +218,7 @@
       savedRate: total.income > 0 ? total.saved / total.income : null,
       months: months.length, minReached: months.filter(v => v >= s.save.min).length,
       highest: total.spent > 0 ? live.reduce((p, q) => q.spent > p.spent ? q : p) : null,
+      people: [{ id: '', name: 'Whole family' }, { id: 'me', name: 'Me' }, ...(s.family || [])].filter(p => byWho[p.id]).map(p => ({ ...p, spent: byWho[p.id] })).sort((p, q) => q.spent - p.spent),
       cats: s.categories.filter(c => c.id !== s.save.cat && byCat[c.id]).map(c => ({ ...c, spent: byCat[c.id] })).sort((p, q) => q.spent - p.spent)
     };
   }
@@ -219,6 +245,6 @@
     return { saved, left, perMonth, finish, pct: Math.min(100, Math.max(0, saved / s.goal.target * 100)) };
   }
 
-  const api = { r2, sum, monthOf, addMonths, daysIn, todayStr, dueDate, monthEnd, addDays, daysBetween, onCard, loanLeft, totals, balanceOn, cardDue, savingsOn, ledger, byCategory, unpaid, partFor, work, owed, dashboard, periodStart, rangeFor, report, compare, goalProgress };
+  const api = { r2, sum, monthOf, addMonths, daysIn, todayStr, dueDate, monthEnd, addDays, daysBetween, onCard, loanLeft, totals, balanceOn, cardDue, savingsOn, ledger, byCategory, unpaid, partFor, work, owed, dashboard, periodStart, rangeFor, nextPay, duePays, report, compare, goalProgress };
   if (typeof module !== 'undefined') module.exports = api; else root.Calc = api;
 })(this);

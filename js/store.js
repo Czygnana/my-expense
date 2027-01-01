@@ -23,6 +23,7 @@
       categories: CATS.map(([name, f], i) => ({ id: 'c' + (i + 1), name, icon: iconFor(name), budget: 0, fixed: !!f })),
       incomes: [], expenses: [], shifts: [], withdrawals: [], loans: [], recurring: [], goal: null,
       save: { min: 5000, cat: 'c14', start: 0 }, part: { cat: 'c16' }, card: { start: 0, pays: [] },
+      payday: null, family: null,
       lastBackup: null, backupLater: null, lastCheck: null
     };
   }
@@ -79,12 +80,18 @@
     const ids = new Set(s.categories.map(c => c.id)), cat = v => ids.has(v) ? v : bad('An expense has an unknown category.');
     s.save = { min: d.save && d.save.min != null ? num(d.save.min) : 5000, cat: cat(saveCat), start: num((d.save && d.save.start) || 0) };
     s.part = { cat: partCat && cat(partCat) };
-    s.incomes = list(d.incomes).map(x => ({ id: id(x.id), date: inside(x.date), type: x.type === 'salary' ? 'salary' : 'other', note: str(x.note), amount: num(x.amount) }));
+    if (d.payday) s.payday = { day: Number.isInteger(d.payday.day) && d.payday.day >= 1 && d.payday.day <= 31 ? d.payday.day : bad('A salary day is not valid.'), from: month(d.payday.from) };
+    // family is null until the question is answered. An empty list means nobody was added.
+    if (d.family) s.family = list(d.family).slice(0, 30).map(p => ({ id: id(p.id), name: str(p.name, 40) || 'Family member' }));
+    const people = new Set(['me', ...(s.family || []).map(p => p.id)]);
+    // auto marks a salary the app added by itself and the owner has not confirmed yet.
+    s.incomes = list(d.incomes).map(x => ({ id: id(x.id), date: inside(x.date), type: x.type === 'salary' ? 'salary' : 'other', note: str(x.note), amount: num(x.amount), ...(x.auto ? { auto: true } : {}) }));
     s.expenses = d.expenses.map(e => {
       const x = { id: id(e.id), date: inside(e.date), cat: cat(e.cat), note: str(e.note), pay: str(e.pay, 30), amount: num(e.amount, e.refund ? -1e10 : 0) };
       if (e.refund) x.refund = true;
       if (e.settled) x.settled = true;
       if (e.rid) x.rid = id(e.rid);
+      if (people.has(e.who)) x.who = e.who;
       return x;
     });
     s.shifts = list(d.shifts || []).map(x => ({ id: id(x.id), date: inside(x.date), place: str(x.place, 80), amount: num(x.amount), paidOn: x.paidOn ? inside(x.paidOn) : null }));
@@ -131,6 +138,8 @@
       add(on(18), 'c9', 'Clothes', 'Credit card', [2400, 6800, 1900, 3200][k]);
       add(on(9), 'c7', k === 3 ? 'Hospital visit' : 'Medicine', 'Cash', [450, 600, 380, 9500][k]);
     }
+    s.family = [['f1', 'Mother'], ['f2', 'Father'], ['f3', 'Sister']].map(([id, name]) => ({ id, name }));
+    for (const e of s.expenses) { const w = { Medicine: 'f1', 'Hospital visit': 'f2', Clothes: 'f3', 'Travel to work': 'me', Petrol: 'me' }[e.note]; if (w) e.who = w; }
     const last = C.addMonths(now, -1);
     add(last + '-21', 'c9', 'Returned shirt', 'UPI', -700, { refund: true });
     s.shifts[s.shifts.length - 1].paidOn = null;

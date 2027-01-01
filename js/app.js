@@ -195,6 +195,8 @@
           <div class="today"><p>${side[0]}</p><strong>${side[1]}</strong><p>${side[2]}</p></div></div>
         <dl class="n${r.moves ? 7 : 6}"><div><dt>Carried in</dt><dd>${inr(r.carried)}</dd></div>${term('Salary', r.salary)}${term('Part-time', r.part)}${term('Other income', r.other)}${term('Spent', r.spent, 1)}${term(r.saved < 0 ? 'From savings' : 'Saved', r.saved, 1)}${r.moves ? term('Dues and loans', r.moves) : ''}</dl>
       </section>
+      <section class="card num earn" aria-label="Income and savings"><div class="who">${tile('cash', 'violet')}<div><p>Total income ${d.isNow ? 'this month' : 'in ' + mName(month)}</p><strong>${inr(r.income)}</strong></div></div>
+        <dl><div><dt>Salary</dt><dd>${inr(r.salary)}</dd></div><div data-op="+"><dt>Part-time</dt><dd>${inr(r.part)}</dd></div><div data-op="+"><dt>Other income</dt><dd>${inr(r.other)}</dd></div><div class="cut"><dt>Saved ${d.isNow ? 'this month' : 'in the month'}</dt><dd>${inr(r.saved)}</dd></div><div><dt>Total savings</dt><dd>${inr(C.savingsOn(S, d.isNow ? today() : C.monthEnd(month)))}</dd></div></dl></section>
       ${kpis(kp, '', 'Key figures')}
       <div class="grid">
         <section class="card s6"><div class="li"><span class="who">${Icons.tile('save')}<h2>Monthly saving</h2></span>${d.isNow && d.toSave ? `<button data-act="savenow" data-n="${d.toSave}">Add saving</button>` : ''}</div>${savingView(d)}</section>

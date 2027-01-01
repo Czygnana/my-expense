@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f4f6f9">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; form-action 'self'; base-uri 'none'">
+<title>My Expenses</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232557e0'/%3E%3Cpath d='M10 9h12M10 14h12M12 9c8 0 8 9 0 9h-2l9 7' stroke='white' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css?v=24">
+<script src="js/theme.js?v=24"></script>
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<div class="appbar">
+  <p class="brand">My Expenses<small id="who"></small></p>
+  <button id="theme" type="button" role="switch" aria-checked="false" aria-label="Dark mode" title="Dark mode" data-act="theme"><i>
+    <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M18.400 5.600 17 7M7 17l-1.400 1.400"/></svg>
+    <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/></svg></i></button>
+</div>
+<header class="side">
+  <nav id="nav" aria-label="Main"></nav>
+</header>
+<main id="view" tabindex="-1"><noscript>Please turn on JavaScript to use My Expenses.</noscript></main>
+<button id="fab" data-act="addany" aria-label="Add" hidden></button>
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="tip" aria-hidden="true"></div>
+<script src="js/calc.js?v=24"></script>
+<script src="js/store.js?v=24"></script>
+<script src="js/cloud.js?v=24"></script>
+<script src="js/icons.js?v=24"></script>
+<script src="js/lock.js?v=24"></script>
+<script src="js/app.js?v=24"></script>
+</body>
+</html>
